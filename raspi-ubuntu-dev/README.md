@@ -47,3 +47,28 @@ curl -fsSL .../bootstrap.sh | UPGRADE=1 bash
 ```bash
 curl -fsSL https://raw.githubusercontent.com/wtekno/local-bootstrap/<commit-sha>/raspi-ubuntu-dev/bootstrap.sh | bash
 ```
+
+## far-edge GitOps (separate command)
+
+`far-edge-gitops.sh` is not part of the bootstrap. Run it after `bootstrap.sh` on a box that should run far-edge. It starts [doco-cd](https://github.com/kimdre/doco-cd), which watches the `far-edge/` folder of `wtekno/local-gitops` and runs `docker compose up` whenever you commit to it. It checks the repo every 60 seconds, so no webhook or open port is needed.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/wtekno/local-bootstrap/main/raspi-ubuntu-dev/far-edge-gitops.sh | bash
+```
+
+On first setup it asks for:
+- **A GitHub token for the repo** (required, because the repo is private). Create a [fine-grained token](https://github.com/settings/personal-access-tokens): under *Only select repositories*, choose `local-gitops`, then set *Permissions → Contents: Read-only*.
+- **A ghcr.io token** (optional). You only need this if the compose file pulls private images from ghcr.io. Create a [classic token with `read:packages`](https://github.com/settings/tokens/new?scopes=read:packages). Press Enter to skip.
+
+The tokens are saved in `~/doco-cd` and only that user can read them. Running the script again keeps them and updates the settings. Logs: `cd ~/doco-cd && docker compose logs -f`.
+
+Compose files in the repo can use `build:` (the image is built on the box) or prebuilt images. Prebuilt images are better on a Pi because building there is slow.
+
+| Variable | Effect |
+|---|---|
+| `GITOPS_REPO` | repo to watch (default `wtekno/local-gitops`) |
+| `GITOPS_PATH` | folder to deploy (default `far-edge`) |
+| `GITOPS_BRANCH` | branch (default `main`) |
+| `GITOPS_INTERVAL` | seconds between checks (default `60`) |
+| `GITOPS_TOKEN` / `GHCR_TOKEN` | pass the tokens instead of being asked |
+| `DOCO_CD_VERSION` | doco-cd version (default `0.143.0`) |

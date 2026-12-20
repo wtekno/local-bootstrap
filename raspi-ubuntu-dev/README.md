@@ -7,6 +7,7 @@ One script that sets up an Ubuntu or Debian dev box (x86_64 or arm64, Raspberry 
 | `apt` | git, curl, build-essential, jq, tmux, htop, ripgrep, and more | `apt` |
 | `docker` | Docker Engine, compose and buildx | [get.docker.com](https://get.docker.com) |
 | `gh` | GitHub CLI | [cli.github.com apt repo](https://github.com/cli/cli/blob/trunk/docs/install_linux.md) |
+| `tailscale` | Tailscale, joins your tailnet with Tailscale SSH on | [tailscale.com/install.sh](https://tailscale.com/download/linux) |
 | `uv` | uv and Python 3.12 | [astral.sh/uv](https://docs.astral.sh/uv/) |
 | `claude` | Claude Code | [claude.ai/install.sh](https://docs.claude.com/en/docs/claude-code/setup) |
 | `path` | adds `~/.local/bin` to `PATH` in `~/.bashrc` | |
@@ -20,6 +21,8 @@ curl -fsSL https://raw.githubusercontent.com/wtekno/local-bootstrap/main/raspi-u
 ```
 
 **Incremental:** every step checks what's already on the machine and installs only what's missing. Re-running it skips anything already in place. If Docker is installed but compose isn't (as happens with Ubuntu's `docker.io` package), it adds compose.
+
+**Tailscale:** if the box isn't on your tailnet yet, the script prints a login link and waits for you to open it. To skip the link, pass `TS_AUTHKEY`. Once the box has joined, `ssh <user>@<hostname>` works from any of your tailnet devices through Tailscale SSH, with no keys to copy. Keep regular SSH keys set up as a backup for your home network.
 
 When it finishes, open a new shell. If you were just added to the `docker` group, log out and back in. Then run `gh auth login` and `claude` to sign in.
 
@@ -35,10 +38,13 @@ curl -fsSL .../bootstrap.sh | UPGRADE=1 bash
 
 | Variable | Effect |
 |---|---|
-| `ONLY=a,b` | run only these steps: `apt`, `docker`, `gh`, `uv`, `claude`, `path` |
-| `SKIP_APT=1` / `SKIP_DOCKER=1` / `SKIP_GH=1` / `SKIP_UV=1` / `SKIP_CLAUDE=1` | skip a step |
+| `ONLY=a,b` | run only these steps: `apt`, `docker`, `gh`, `tailscale`, `uv`, `claude`, `path` |
+| `SKIP_APT=1` / `SKIP_DOCKER=1` / `SKIP_GH=1` / `SKIP_TAILSCALE=1` / `SKIP_UV=1` / `SKIP_CLAUDE=1` | skip a step |
 | `UPGRADE=1` | also update tools that are already installed (apt packages, Docker, gh, `uv self update`, `claude update`) |
 | `PYTHON_VERSION` | Python version for uv to install (default `3.12`) |
+| `TS_AUTHKEY` | Tailscale auth key, to join the tailnet without opening a login link |
+| `TS_SSH=0` | don't turn on Tailscale SSH (it's on by default) |
+| `TS_HOSTNAME` | name on the tailnet (default: the machine's hostname) |
 
 ## Pinning a version
 

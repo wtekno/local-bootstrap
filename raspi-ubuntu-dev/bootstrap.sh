@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Bootstrap a fresh Ubuntu / Debian box (x86_64 or arm64, including Raspberry Pi OS)
-# with base tools, Docker + compose, GitHub CLI, uv + Python, and Claude Code,
+# with base tools, Docker + compose, GitHub CLI, Tailscale, uv + Python, and Claude Code,
 # using each project's official installer.
 #
 # Incremental: every step checks what is already there and only does what is
@@ -10,10 +10,13 @@
 #   curl -fsSL https://raw.githubusercontent.com/wtekno/local-bootstrap/main/raspi-ubuntu-dev/bootstrap.sh | bash
 #
 # Options (environment variables):
-#   ONLY=docker,uv   run only these steps (apt, docker, gh, uv, claude, path)
-#   SKIP_APT=1 SKIP_DOCKER=1 SKIP_GH=1 SKIP_UV=1 SKIP_CLAUDE=1   skip steps
+#   ONLY=docker,uv   run only these steps (apt, docker, gh, tailscale, uv, claude, path)
+#   SKIP_APT=1 SKIP_DOCKER=1 SKIP_GH=1 SKIP_TAILSCALE=1 SKIP_UV=1 SKIP_CLAUDE=1   skip steps
 #   UPGRADE=1        also update tools that are already installed
 #   PYTHON_VERSION   Python version uv installs (default: 3.12)
+#   TS_AUTHKEY       Tailscale auth key to join without a browser login
+#   TS_SSH=0         don't turn on Tailscale SSH (on by default: ssh over the tailnet)
+#   TS_HOSTNAME      name on the tailnet (default: this machine's hostname)
 #
 # Example:
 #   curl -fsSL .../bootstrap.sh | ONLY=docker UPGRADE=1 bash
@@ -21,7 +24,8 @@
 set -euo pipefail
 
 PYTHON_VERSION="${PYTHON_VERSION:-3.12}"
-ALL_STEPS="apt docker gh uv claude path"
+TS_SSH="${TS_SSH:-1}"
+ALL_STEPS="apt docker gh tailscale uv claude path"
 APT_PACKAGES=(
   ca-certificates curl wget git gnupg build-essential
   unzip zip jq tmux htop tree ripgrep openssh-client
@@ -33,6 +37,7 @@ warn() { printf '    \033[33m!\033[0m %s\n' "$*"; }
 die()  { printf '\033[1;31mError: %s\033[0m\n' "$*" >&2; exit 1; }
 have() { command -v "$1" >/dev/null 2>&1; }
 pkg_installed() { dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q '^install ok installed$'; }
+has_tty() { (exec </dev/tty) 2>/dev/null; }
 apt_install() { sudo apt-get update -y && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y "$@"; }
 
 # A step runs if it is listed in ONLY (or ONLY is unset) and SKIP_<STEP> is unset.
@@ -167,6 +172,46 @@ step_gh() {
   fi
 }
 
+# ---------------------------------------------------------------- tailscale
+step_tailscale() {
+  log "Tailscale (tailscale.com/install.sh)"
+
+  if have tailscale; then
+    ok "tailscale present: $(tailscale version | head -1)"
+    if [ -n "${UPGRADE:-}" ]; then
+      apt_install --only-upgrade tailscale
+      ok "upgraded tailscale"
+    fi
+  else
+    curl -fsSL https://tailscale.com/install.sh | sh
+    ok "installed tailscale $(tailscale version | head -1)"
+  fi
+
+  if ! systemctl is-active --quiet tailscaled; then
+    sudo systemctl enable --now tailscaled || warn "could not start tailscaled"
+  fi
+
+  # already connected?
+  if sudo tailscale status --json 2>/dev/null | grep -q '"BackendState": *"Running"'; then
+    ok "connected as $(tailscale ip -4 2>/dev/null | head -1) ($(hostname))"
+    if [ "$TS_SSH" = 1 ]; then sudo tailscale set --ssh && ok "Tailscale SSH on"; fi
+    return 0
+  fi
+
+  local args=(--hostname="${TS_HOSTNAME:-$(hostname)}")
+  [ "$TS_SSH" = 1 ] && args+=(--ssh)
+  if [ -n "${TS_AUTHKEY:-}" ]; then
+    sudo tailscale up --auth-key="$TS_AUTHKEY" "${args[@]}"
+    ok "joined tailnet as $(tailscale ip -4 | head -1)"
+  elif has_tty; then
+    echo "    Open the login link below to add this box to your tailnet:"
+    sudo tailscale up "${args[@]}"
+    ok "joined tailnet as $(tailscale ip -4 | head -1)"
+  else
+    warn "not logged in: run 'sudo tailscale up$([ "$TS_SSH" = 1 ] && echo " --ssh")' to join your tailnet"
+  fi
+}
+
 # ---------------------------------------------------------------- uv + python
 step_uv() {
   log "uv + Python ${PYTHON_VERSION}"
@@ -227,6 +272,7 @@ main() {
   have docker && echo "  docker:  $(docker --version)"
   docker compose version >/dev/null 2>&1 && echo "  compose: $(docker compose version --short)"
   have gh     && echo "  gh:      $(gh --version | head -1)"
+  have tailscale && echo "  tailscale: $(tailscale ip -4 2>/dev/null | head -1 || echo "not connected")"
   have uv     && echo "  uv:      $(uv --version)"
   have uv     && echo "  python:  $(uv python find "$PYTHON_VERSION" 2>/dev/null || echo "not installed")"
   have claude && echo "  claude:  $(claude --version 2>/dev/null || echo present)"

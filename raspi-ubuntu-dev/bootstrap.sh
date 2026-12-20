@@ -4,7 +4,7 @@
 # official installer. Safe to re-run: steps that are already done are skipped.
 #
 # Usage:
-#   curl -fsSL https://raw.githubusercontent.com/wtekno/local-bootstrap/main/bootstrap.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/wtekno/local-bootstrap/main/raspi-ubuntu-dev/bootstrap.sh | bash
 #
 # Skip steps with environment variables, e.g.:
 #   curl -fsSL .../bootstrap.sh | SKIP_DOCKER=1 bash

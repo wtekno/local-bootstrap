@@ -314,12 +314,28 @@ If `journalctl -u argononed` says `Unable to initialize OLED`, the service could
 
 ```bash
 sudo i2cdetect -y 1        # the screen is 3c
-sudo python3 -c "from luma.core.interface.serial import i2c; from luma.oled.device import ssd1306; ssd1306(i2c(port=1, address=0x3c)); print('OLED OK')"
+sudo python3 -c "import smbus2; from luma.core.interface.serial import i2c; from luma.oled.device import ssd1306; ssd1306(i2c(bus=smbus2.SMBus(1), address=0x3c)); print('OLED OK')"
 ```
 
 - **An empty grid** (luma reports `DeviceNotFoundError ... 0x3C`) means a connection problem. Power off, unplug, and check the module's cable sits on the first 8 GPIO pins the right way round, with its pin-1 side on pin 1 (3.3V, at the corner of the header). A cable on the wrong side of the pins gives exactly this result.
 - **No `/dev/i2c-1`** means I2C is off. Add `dtparam=i2c_arm=on` to `/boot/firmware/config.txt`, run `echo i2c-dev | sudo tee /etc/modules-load.d/i2c-dev.conf`, then reboot.
+- **`3c` shows up, but the service still says `Unable to initialize OLED`, the test fails with `Remote I/O error`, and `journalctl -k -b | grep "SDA stuck"` finds a line:** this is the Pi 5 fix below.
 - **`3c` shows up and the test prints `OLED OK`:** run `sudo systemctl restart argononed`, then turn the screens on in `argon-config`.
+
+### Pi 5 fix: the screen jams the bus
+
+Argon's screen code sends the picture in 4 KB writes. On the Pi 5 those large writes jam the bus: the kernel logs `SDA stuck at low`, the screen drops off the bus, and only a power cut clears it. Writing in 32-byte chunks works. Patch Argon's code to do that, then start the service:
+
+```bash
+sudo sed -i 's/i2c(port=oledport, address=ADDR_OLED)/i2c(bus=__import__("smbus2").SMBus(oledport), address=ADDR_OLED)/' /etc/argon/argoneonoled.py
+sudo systemctl enable --now argononed
+```
+
+If the bus is already jammed, the patch alone won't bring the screen back: run `sudo poweroff`, unplug the power for 10 seconds, and boot again. The Argon logo (`ONE V5`) appears, then the screens cycle every 30 seconds.
+
+Re-running Argon's installer overwrites this file, so apply the patch again after any reinstall.
+
+To test the screen yourself without sudo, add your user to the `i2c` group (`sudo usermod -aG i2c $USER`, then log in again). Note that a test script blanks the screen when it exits, so the screen only stays on while the service drives it.
 
 What the installer changes:
 - It adds `dtparam=nvme` and `dtparam=pciex1_gen=3` to `/boot/firmware/config.txt`. Gen 3 is faster but not officially supported. If a drive drops out, change it to `dtparam=pciex1_gen=2`.

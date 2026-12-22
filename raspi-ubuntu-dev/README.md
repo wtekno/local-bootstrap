@@ -12,6 +12,8 @@ One script that sets up an Ubuntu or Debian dev box (x86_64 or arm64, Raspberry 
 | `claude` | Claude Code | [claude.ai/install.sh](https://docs.claude.com/en/docs/claude-code/setup) |
 | `path` | adds `~/.local/bin` to `PATH` in `~/.bashrc` | |
 
+Setting up a fresh Pi from scratch (SSH, storage drive, hardening, case screen)? Follow [SETUP.md](SETUP.md); it runs this script at step 6.
+
 ## Run
 
 As your normal user (not root):

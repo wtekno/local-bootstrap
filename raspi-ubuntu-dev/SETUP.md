@@ -1,5 +1,7 @@
 # Setting up a fresh Raspberry Pi with Ubuntu
 
+Each part below is also scripted: `pi-setup.sh` does the storage drive and case (steps 4, 5, 9), `bootstrap.sh` step 6, and `harden.sh` steps 3 and 7. See [README.md](README.md). Turning on SSH (step 1) and copying your key (step 2) are still by hand.
+
 The full order for a new Pi 5 running Ubuntu Desktop (written against 26.10, in an Argon ONE V5 case with dual NVMe and the OLED module): SSH access, a storage drive, the bootstrap, then hardening. Commands marked **Mac** run on your laptop; everything else runs on the Pi.
 
 1. [Turn on SSH](#1-turn-on-ssh)

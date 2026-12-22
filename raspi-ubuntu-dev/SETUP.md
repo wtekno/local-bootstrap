@@ -308,6 +308,19 @@ sudo i2cdetect -y 1                       # the OLED should show up as an addres
 systemctl status argononed                # the service that drives the fan and screen
 ```
 
+### Screen stays blank
+
+If `journalctl -u argononed` says `Unable to initialize OLED`, the service couldn't find the screen. Check whether the Pi sees it:
+
+```bash
+sudo i2cdetect -y 1        # the screen is 3c
+sudo python3 -c "from luma.core.interface.serial import i2c; from luma.oled.device import ssd1306; ssd1306(i2c(port=1, address=0x3c)); print('OLED OK')"
+```
+
+- **An empty grid** (luma reports `DeviceNotFoundError ... 0x3C`) means a connection problem. Power off, unplug, and check the module's cable sits on the first 8 GPIO pins the right way round, with its pin-1 side on pin 1 (3.3V, at the corner of the header). A cable on the wrong side of the pins gives exactly this result.
+- **No `/dev/i2c-1`** means I2C is off. Add `dtparam=i2c_arm=on` to `/boot/firmware/config.txt`, run `echo i2c-dev | sudo tee /etc/modules-load.d/i2c-dev.conf`, then reboot.
+- **`3c` shows up and the test prints `OLED OK`:** run `sudo systemctl restart argononed`, then turn the screens on in `argon-config`.
+
 What the installer changes:
 - It adds `dtparam=nvme` and `dtparam=pciex1_gen=3` to `/boot/firmware/config.txt`. Gen 3 is faster but not officially supported. If a drive drops out, change it to `dtparam=pciex1_gen=2`.
 - It adds `dtoverlay=dwc2,dr_mode=host` (USB controller setting the OLED variant needs).

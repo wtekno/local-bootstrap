@@ -10,6 +10,7 @@ One script that sets up an Ubuntu or Debian dev box (x86_64 or arm64, Raspberry 
 | `tailscale` | Tailscale, joins your tailnet with Tailscale SSH on | [tailscale.com/install.sh](https://tailscale.com/download/linux) |
 | `uv` | uv and Python 3.12 | [astral.sh/uv](https://docs.astral.sh/uv/) |
 | `claude` | Claude Code | [claude.ai/install.sh](https://docs.claude.com/en/docs/claude-code/setup) |
+| `tmux` | `~/.tmux.conf` (mouse scroll, long history) and a `cs` command for Claude sessions that keep running after you disconnect | |
 | `path` | adds `~/.local/bin` to `PATH` in `~/.bashrc` | |
 
 Setting up a fresh Pi from scratch? Follow [SETUP.md](SETUP.md). The scripts, in order:
@@ -29,6 +30,17 @@ curl -fsSL https://raw.githubusercontent.com/wtekno/local-bootstrap/main/raspi-u
 ```
 
 All three are safe to run again: each step checks what's already done. `pi-setup.sh` only formats `DATA_DISK` if it is empty and you type its name to confirm. `harden.sh` turns password login off only once a key is in `~/.ssh/authorized_keys`, so it can't lock you out. Options are listed at the top of each script.
+
+## Claude sessions that survive SSH disconnects
+
+`bootstrap.sh` adds a `cs` command. Run it over SSH to start Claude inside tmux:
+
+```bash
+cs            # attach to the "claude" session, or start it running claude
+cs far-edge   # a second session with its own name
+```
+
+Press `Ctrl-b` then `d` to detach. Claude keeps working after you close SSH. Later, SSH back in and run `cs` (or `cs far-edge`) to pick up where you left off. `tmux ls` lists the sessions and `Ctrl-b s` switches between them. To connect and reattach in one step from your laptop: `ssh -t you@host 'bash -ic cs'`. If a session is lost (a reboot, say), `claude --continue` reopens the last conversation in that folder.
 
 ## Run
 

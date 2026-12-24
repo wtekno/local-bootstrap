@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Bootstrap a fresh Ubuntu / Debian box (x86_64 or arm64, including Raspberry Pi OS)
 # with base tools, Docker + compose, GitHub CLI, Tailscale, uv + Python, and Claude Code,
-# using each project's official installer.
+# using each project's official installer, plus a tmux setup for Claude sessions that
+# keep running after you disconnect.
 #
 # Incremental: every step checks what is already there and only does what is
 # missing, so it is safe to re-run at any time.
@@ -10,8 +11,8 @@
 #   curl -fsSL https://raw.githubusercontent.com/wtekno/local-bootstrap/main/raspi-ubuntu-dev/bootstrap.sh | bash
 #
 # Options (environment variables):
-#   ONLY=docker,uv   run only these steps (apt, docker, gh, tailscale, uv, claude, path)
-#   SKIP_APT=1 SKIP_DOCKER=1 SKIP_GH=1 SKIP_TAILSCALE=1 SKIP_UV=1 SKIP_CLAUDE=1   skip steps
+#   ONLY=docker,uv   run only these steps (apt, docker, gh, tailscale, uv, claude, tmux, path)
+#   SKIP_APT=1 SKIP_DOCKER=1 SKIP_GH=1 SKIP_TAILSCALE=1 SKIP_UV=1 SKIP_CLAUDE=1 SKIP_TMUX=1   skip steps
 #   UPGRADE=1        also update tools that are already installed
 #   PYTHON_VERSION   Python version uv installs (default: 3.12)
 #   TS_AUTHKEY       Tailscale auth key to join without a browser login
@@ -25,7 +26,7 @@ set -euo pipefail
 
 PYTHON_VERSION="${PYTHON_VERSION:-3.12}"
 TS_SSH="${TS_SSH:-1}"
-ALL_STEPS="apt docker gh tailscale uv claude path"
+ALL_STEPS="apt docker gh tailscale uv claude tmux path"
 APT_PACKAGES=(
   ca-certificates curl wget git gnupg build-essential
   unzip zip jq tmux htop tree ripgrep openssh-client
@@ -248,6 +249,42 @@ step_claude() {
   fi
 }
 
+# ---------------------------------------------------------------- tmux
+# ~/.tmux.conf (only if you don't have one) and a `cs` command in ~/.bashrc:
+#   cs          attach to the "claude" session, or start it running claude
+#   cs <name>   same, for a session called <name>
+# Detach with Ctrl-b d; Claude keeps running. `tmux ls` lists sessions.
+step_tmux() {
+  log "tmux for Claude sessions"
+  pkg_installed tmux || apt_install tmux
+
+  if [ -e "$HOME/.tmux.conf" ]; then
+    ok "~/.tmux.conf already exists (left as is)"
+  else
+    cat > "$HOME/.tmux.conf" <<'CONF'
+# written by local-bootstrap
+set -g mouse on                      # scroll with the mouse or trackpad
+set -g history-limit 50000           # long scrollback for Claude output
+set -g default-terminal "tmux-256color"
+set -sg escape-time 10               # Esc reaches Claude Code without a delay
+set -g focus-events on
+CONF
+    ok "wrote ~/.tmux.conf"
+  fi
+
+  if grep -qs '# cs: claude in tmux (local-bootstrap)' "$HOME/.bashrc"; then
+    ok "cs command already in ~/.bashrc"
+  else
+    cat >> "$HOME/.bashrc" <<'RC'
+
+# cs: claude in tmux (local-bootstrap)
+# Attach to a tmux session, or create it running claude. Detach with Ctrl-b d.
+cs() { tmux new -A -s "${1:-claude}" "claude; exec bash"; }
+RC
+    ok "added cs command to ~/.bashrc"
+  fi
+}
+
 # ---------------------------------------------------------------- PATH
 step_path() {
   log "PATH"
@@ -282,6 +319,7 @@ main() {
   [ -n "${DOCKER_GROUP_ADDED:-}" ] && echo "  - log out and back in so docker works without sudo"
   have gh     && ! gh auth status >/dev/null 2>&1 && echo "  - run 'gh auth login' to sign in to GitHub"
   have claude && echo "  - run 'claude' to sign in (first time only)"
+  grep -qs '# cs: claude in tmux' "$HOME/.bashrc" && echo "  - run 'cs' for a Claude session that survives disconnects (detach: Ctrl-b d)"
   return 0
 }
 
